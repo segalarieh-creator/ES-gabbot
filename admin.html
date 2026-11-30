@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>ניהול – סידור גבות</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#faf5f1;--card:#fff;--tx:#2d2420;--mu:#8a7b72;--ac:#b5755a;--ac2:#f3e3da;--bd:#e8dcd4;--er:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#1f1916;--card:#2a221e;--tx:#f3ebe6;--mu:#b3a39a;--ac:#d68f73;--ac2:#3b2c25;--bd:#40342d;--er:#f2b8b5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Assistant","Heebo",system-ui,sans-serif;line-height:1.5;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+[hidden]{display:none!important}
+h1{font-size:24px;margin:8px 0 4px}h2{font-size:17px;margin:24px 0 10px}
+.sub{color:var(--mu);margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.tog{background:none;border:1.5px solid var(--bd);color:var(--tx);border-radius:20px;padding:6px 14px;font:inherit;cursor:pointer}
+input,select{width:100%;padding:13px;margin-bottom:8px;border:1.5px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);font:inherit}
+.go{width:100%;padding:15px;border:0;border-radius:14px;background:var(--ac);color:#fff;font:inherit;font-weight:700;font-size:17px;cursor:pointer;margin-top:8px}
+.go:disabled{opacity:.4;cursor:default}
+.tabs{display:flex;gap:8px;margin:12px 0 10px}.tabs button{flex:1;padding:10px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;cursor:pointer}.tabs button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.slot{background:var(--card);border:1.5px solid var(--bd);border-radius:10px;padding:10px 0;color:var(--tx);font:inherit;cursor:pointer;position:relative}
+.slot.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.slot.bk{outline:2.5px solid var(--er);outline-offset:-2px}
+.nav{display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px}
+.mini{background:var(--card);border:1.5px solid var(--bd);color:var(--tx);border-radius:10px;width:40px;height:36px;font-size:20px;cursor:pointer}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dn{text-align:center;color:var(--mu);font-size:13px}
+.c{aspect-ratio:1;border:1.5px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer;position:relative;padding:0}
+.c.has{background:var(--ac2)}.c.has::after{content:"";position:absolute;bottom:4px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--ac)}
+.c.sel{border-color:var(--ac);border-width:2.5px}.c:disabled{opacity:.3;cursor:default}
+.c i{position:absolute;top:2px;right:4px;font-size:10px;font-style:normal;background:var(--ac);color:#fff;border-radius:8px;padding:0 5px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.btns button{flex:1;min-width:120px;padding:10px;border-radius:10px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;cursor:pointer}
+.ap{display:flex;align-items:center;gap:12px;background:var(--card);border:1.5px solid var(--bd);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.ap b{font-size:18px;color:var(--ac)}.ap span{flex:1}.ap small{display:block;color:var(--mu)}.ap a{color:var(--mu);text-decoration:none;margin-inline-end:8px}
+.ap button{background:none;border:0;font-size:18px;cursor:pointer}
+.empty{color:var(--mu);padding:8px 0}
+.msg{color:var(--mu);font-size:14px;min-height:20px;margin-top:6px}
+.err{color:var(--er)}
+</style>
+</head>
+<body>
+<main>
+
+<section id="login" hidden>
+  <h1>כניסה לניהול</h1>
+  <p class="sub">סידור גבות</p>
+  <form id="lf">
+    <input id="em" type="email" placeholder="אימייל" autocomplete="username" required>
+    <input id="pw" type="password" placeholder="סיסמה" autocomplete="current-password" required>
+    <button class="go" type="submit">התחברות</button>
+  </form>
+  <div class="msg err" id="lerr"></div>
+</section>
+
+<section id="app" hidden></section>
+
+</main>
+<script>
+var $=function(i){return document.getElementById(i)};
+var DN=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"], DS=["א","ב","ג","ד","ה","ו","ש"];
+var MN=["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
+var DEF={0:[10,18],1:[10,18],2:[10,18],3:[10,18],4:[10,18],5:[9,13]}; // תבנית ברירת מחדל: א׳–ה׳ 10–18, ו׳ 9–13
+var pad=function(n){return (n<10?"0":"")+n};
+var fmt=function(d){return d.getDate()+"/"+(d.getMonth()+1)};
+var key=function(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+var parse=function(k){var p=k.split("-");return new Date(+p[0],+p[1]-1,+p[2])};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";"})}
+function mk(h){var a=[];for(var m=h[0]*60;m<h[1]*60;m+=30)a.push(pad(Math.floor(m/60))+":"+pad(m%60));return a}
+function slotList(start,dur){var n=Math.max(1,Math.ceil((dur||30)/30)),a=start.split(":"),m=+a[0]*60+ +a[1],o=[];for(var i=0;i<n;i++){var t=m+i*30;o.push(pad(Math.floor(t/60))+":"+pad(t%60))}return o}
+function normPhone(raw){var d=String(raw||"").replace(/\D/g,"");if(d.indexOf("00")===0)d=d.slice(2);if(d.indexOf("0")===0)d="972"+d.slice(1);return d}
+function disp(p){return p&&p.indexOf("972")===0?"0"+p.slice(3):p}
+
+var now=new Date(), todayK=key(now);
+var sb=null, S={services:[],avail:{},appts:[]}, ui={tab:"today",m:new Date(now.getFullYear(),now.getMonth(),1),sel:null,msg:"",err:false};
+var A=$("app");
+
+/* ---------- כניסה ---------- */
+function showLogin(msg){$("app").hidden=true;$("login").hidden=false;$("lerr").textContent=msg||""}
+async function init(){
+  try{
+    var cfg=await (await fetch("/api/config")).json();
+    if(!cfg.url||!cfg.anonKey) throw new Error("no config");
+    sb=supabase.createClient(cfg.url,cfg.anonKey);
+  }catch(e){showLogin("שגיאת הגדרות: חסרים משתני סביבה של Supabase בשרת");return}
+  var s=await sb.auth.getSession();
+  if(s.data.session) await enter(); else showLogin();
+}
+async function enter(){
+  var r=await sb.rpc("is_admin");
+  if(r.error||r.data!==true){await sb.auth.signOut();showLogin("לחשבון הזה אין הרשאת ניהול");return}
+  $("login").hidden=true;A.hidden=false;
+  await loadAll();render();
+}
+$("lf").onsubmit=async function(e){
+  e.preventDefault();$("lerr").textContent="";
+  var r=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});
+  if(r.error){$("lerr").textContent="אימייל או סיסמה שגויים";return}
+  $("pw").value="";await enter();
+};
+
+/* ---------- טעינה ושמירה ---------- */
+function addDaysLocal(k,n){var d=parse(k);d.setDate(d.getDate()+n);return key(d)}
+async function loadAll(){
+  var r=await Promise.all([
+    sb.from("services").select("*").order("sort").order("name"),
+    sb.from("availability").select("day,slots").gte("day",todayK),
+    sb.from("appointments").select("*").eq("status","confirmed").gte("day",addDaysLocal(todayK,-30)).order("start_time")
+  ]);
+  if(r[0].error||r[1].error||r[2].error){setMsg("שגיאה בטעינת הנתונים",true);return}
+  S.services=r[0].data;S.avail={};r[1].data.forEach(function(x){S.avail[x.day]=x.slots});S.appts=r[2].data;
+}
+function setMsg(t,err){ui.msg=t;ui.err=!!err;var m=A.querySelector(".msg");if(m){m.textContent=t;m.className="msg"+(err?" err":"")}}
+async function saveMany(ch){ // ch: {יום: [שעות]}
+  var up=[],del=[];
+  Object.keys(ch).forEach(function(k){var a=(ch[k]||[]).slice().sort();if(a.length){S.avail[k]=a;up.push({day:k,slots:a})}else{delete S.avail[k];del.push(k)}});
+  var err=null;
+  if(up.length){var r=await sb.from("availability").upsert(up);if(r.error)err=r.error}
+  if(del.length){var r2=await sb.from("availability").delete().in("day",del);if(r2.error)err=r2.error}
+  setMsg(err?"השמירה נכשלה":"נשמר ✓",!!err);
+}
+function bookedOn(k){return S.appts.filter(function(a){return a.day===k})}
+function takenSlots(k){var t=[];bookedOn(k).forEach(function(a){t=t.concat(slotList(a.start_time,a.duration))});return t}
+
+/* ---------- תצוגה ---------- */
+function apptRow(a){
+  var warn=a.wa_status&&a.wa_status.indexOf("fail")>-1?" <span title='הודעת וואטסאפ לא נשלחה'>⚠️</span>":"";
+  return "<div class='ap'><b>"+a.start_time+"</b><span>"+esc(a.customer_name)+" · "+esc(a.service_name||"")+warn+
+    "<small><a href='tel:+"+esc(normPhone(a.phone))+"'>"+esc(disp(a.phone))+"</a><a href='https://wa.me/"+esc(normPhone(a.phone))+"' target='_blank' rel='noopener'>💬 וואטסאפ</a></small></span>"+
+    "<button data-a='del' data-v='"+a.id+"' title='ביטול תור'>🗑</button></div>";
+}
+function apptsBlock(k){
+  var L=bookedOn(k).sort(function(a,b){return a.start_time<b.start_time?-1:1});
+  var h="<h2>תורים</h2>";
+  if(!L.length)h+="<div class='empty'>אין תורים ביום זה</div>";
+  L.forEach(function(a){h+=apptRow(a)});
+  h+="<h2>הוספת תור ידנית</h2><select id='ap-t'>";
+  mk([8,21]).forEach(function(t){h+="<option>"+t+"</option>"});
+  h+="</select><select id='ap-s'>";
+  S.services.forEach(function(s){h+="<option value='"+s.id+"'>"+esc(s.name)+(s.active?"":" (מוסתר)")+"</option>"});
+  h+="</select><input id='ap-n' placeholder='שם הלקוח/ה'><input id='ap-p' type='tel' placeholder='טלפון'>";
+  return h+"<button class='go' data-a='add' data-v='"+k+"'>הוספה ליומן</button>";
+}
+function renderCal(){
+  var m=ui.m,h="<h1>יומן וזמינות</h1><p class='sub'>בחרו יום והקישו על השעות הפתוחות להזמנה. השינויים נשמרים אוטומטית.</p>";
+  h+="<div class='nav'><button class='mini' data-a='pv'>›</button><b>"+MN[m.getMonth()]+" "+m.getFullYear()+"</b><button class='mini' data-a='nx'>‹</button></div><div class='cal'>";
+  DS.forEach(function(n){h+="<div class='dn'>"+n+"</div>"});
+  for(var i=0;i<m.getDay();i++)h+="<div></div>";
+  var n=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
+  for(var d=1;d<=n;d++){
+    var k=key(new Date(m.getFullYear(),m.getMonth(),d)),c=bookedOn(k).length;
+    h+="<button class='c"+(S.avail[k]?" has":"")+(ui.sel===k?" sel":"")+"' data-a='day' data-v='"+k+"'"+(k<todayK?" disabled":"")+">"+d+(c?"<i>"+c+"</i>":"")+"</button>";
+  }
+  h+="</div><div class='btns'><button data-a='month'>מלא את החודש לפי תבנית (א׳–ה׳ 10–18, ו׳ 9–13)</button></div>";
+  if(ui.sel){
+    var sd=parse(ui.sel),cur=S.avail[ui.sel]||[],tk=takenSlots(ui.sel);
+    h+="<h2>יום "+DN[sd.getDay()]+" "+fmt(sd)+"</h2><div class='slots'>";
+    mk([8,21]).forEach(function(t){h+="<button class='slot"+(cur.indexOf(t)>-1?" on":"")+(tk.indexOf(t)>-1?" bk":"")+"' data-a='slot' data-v='"+t+"'>"+t+"</button>"});
+    h+="</div><p class='sub'>מסגרת אדומה = שעה תפוסה בתור</p><div class='btns'><button data-a='open'>פתח לפי תבנית</button><button data-a='clear'>סגור יום</button><button data-a='week'>החל על כל יום "+DN[sd.getDay()]+" בחודש</button></div>"+apptsBlock(ui.sel);
+  }
+  return h;
+}
+function renderSvc(){
+  var h="<h1>טיפולים ומחירים</h1><p class='sub'>עריכת שם, משך (בדקות) ומחיר. השינויים נשמרים אוטומטית. טיפול מוסתר לא מוצג ללקוחות, ותורים קיימים שלו נשמרים.</p>";
+  S.services.forEach(function(s,i){
+    h+="<div class='ap' style='flex-wrap:wrap;opacity:"+(s.active?1:.5)+"'>"+
+      "<input data-i='"+i+"' data-f='name' value='"+esc(s.name)+"' placeholder='שם הטיפול' style='flex:1 1 100%;margin:0'>"+
+      "<input data-i='"+i+"' data-f='duration' type='number' inputmode='numeric' value='"+s.duration+"' placeholder='דקות' style='flex:1;margin:0'>"+
+      "<input data-i='"+i+"' data-f='price' type='number' inputmode='numeric' value='"+s.price+"' placeholder='מחיר ₪' style='flex:1;margin:0'>"+
+      "<button data-a='svcon' data-v='"+i+"' title='הצג/הסתר'>"+(s.active?"👁":"🚫")+"</button></div>";
+  });
+  return h+"<div class='btns'><button data-a='svcadd'>+ הוספת טיפול</button></div>";
+}
+function render(){
+  var h="<div class='top'><b>סידור גבות · ניהול</b><button class='tog' data-a='out'>התנתקות</button></div>";
+  h+="<div class='tabs'><button data-a='tab' data-v='today' class='"+(ui.tab==="today"?"on":"")+"'>היום</button><button data-a='tab' data-v='cal' class='"+(ui.tab==="cal"?"on":"")+"'>יומן וזמינות</button><button data-a='tab' data-v='svc' class='"+(ui.tab==="svc"?"on":"")+"'>טיפולים</button></div>";
+  if(ui.tab==="cal")h+=renderCal();
+  else if(ui.tab==="svc")h+=renderSvc();
+  else{
+    var L=bookedOn(todayK),sum=L.reduce(function(s,a){return s+(a.price||0)},0);
+    h+="<h1>היום · "+DN[now.getDay()]+" "+fmt(now)+"</h1><p class='sub'>"+L.length+" תורים · ₪"+sum+"</p>"+apptsBlock(todayK);
+  }
+  h+="<button class='go' data-a='reload'>רענון נתונים</button><div class='msg"+(ui.err?" err":"")+"'>"+esc(ui.msg)+"</div>";
+  A.innerHTML=h;
+}
+
+/* ---------- פעולות ---------- */
+A.onclick=async function(e){
+  var t=e.target.closest("[data-a]");if(!t)return;
+  var a=t.dataset.a,v=t.dataset.v,m=ui.m;ui.msg="";ui.err=false;
+  if(a==="out"){await sb.auth.signOut();S={services:[],avail:{},appts:[]};showLogin();return}
+  else if(a==="reload"){await loadAll()}
+  else if(a==="tab")ui.tab=v;
+  else if(a==="pv")ui.m=new Date(m.getFullYear(),m.getMonth()-1,1);
+  else if(a==="nx")ui.m=new Date(m.getFullYear(),m.getMonth()+1,1);
+  else if(a==="day")ui.sel=v;
+  else if(a==="slot"){var c=(S.avail[ui.sel]||[]).slice(),i=c.indexOf(v);if(i>-1)c.splice(i,1);else c.push(v);var o={};o[ui.sel]=c;await saveMany(o)}
+  else if(a==="open"){var w=DEF[parse(ui.sel).getDay()],o2={};o2[ui.sel]=w?mk(w):[];await saveMany(o2)}
+  else if(a==="clear"){var o3={};o3[ui.sel]=[];await saveMany(o3)}
+  else if(a==="week"){var wd=parse(ui.sel).getDay(),src=S.avail[ui.sel]||[],ch={};
+    for(var d=1;d<=31;d++){var x=new Date(m.getFullYear(),m.getMonth(),d);if(x.getMonth()!==m.getMonth())break;if(x.getDay()===wd&&key(x)>=todayK)ch[key(x)]=src.slice()}
+    await saveMany(ch)}
+  else if(a==="month"){var ch2={};
+    for(var d2=1;d2<=31;d2++){var y=new Date(m.getFullYear(),m.getMonth(),d2);if(y.getMonth()!==m.getMonth())break;if(key(y)>=todayK&&DEF[y.getDay()])ch2[key(y)]=mk(DEF[y.getDay()])}
+    await saveMany(ch2)}
+  else if(a==="svcon"){var s=S.services[+v];s.active=!s.active;var r=await sb.from("services").update({active:s.active}).eq("id",s.id);setMsg(r.error?"השמירה נכשלה":"נשמר ✓",!!r.error)}
+  else if(a==="svcadd"){var r2=await sb.from("services").insert({name:"טיפול חדש",duration:30,price:100,active:true,sort:S.services.length+1});if(r2.error)setMsg("ההוספה נכשלה",true);else{await loadAll();setMsg("נוסף ✓",false)}}
+  else if(a==="del"){
+    if(!confirm("לבטל את התור? השעה תתפנה ללקוחות."))return;
+    var r3=await sb.from("appointments").update({status:"cancelled"}).eq("id",v);
+    if(r3.error)setMsg("הביטול נכשל",true);else{S.appts=S.appts.filter(function(x){return x.id!==v});setMsg("התור בוטל ✓",false)}
+  }
+  else if(a==="add"){
+    var nm=$("ap-n").value.trim(),svc=S.services.find(function(x){return x.id===$("ap-s").value}),st=$("ap-t").value;
+    if(!nm||!svc){setMsg("נא להזין שם ולבחור טיפול",true)}
+    else if(slotList(st,svc.duration).some(function(x){return takenSlots(v).indexOf(x)>-1})){setMsg("השעה (או חלק ממנה) כבר תפוסה",true)}
+    else{
+      var r4=await sb.from("appointments").insert({day:v,start_time:st,service_id:svc.id,service_name:svc.name,duration:svc.duration,price:svc.price,customer_name:nm,phone:normPhone($("ap-p").value),source:"admin"}).select();
+      if(r4.error)setMsg(r4.error.code==="23505"?"השעה כבר תפוסה":"ההוספה נכשלה",true);
+      else{S.appts.push(r4.data[0]);setMsg("התור נוסף ✓",false)}
+    }
+  }
+  render();
+};
+A.addEventListener("change",async function(e){
+  var t=e.target;if(t.dataset.i==null)return;
+  var s=S.services[+t.dataset.i],f=t.dataset.f,v=t.value;
+  var val=f==="name"?(v.trim()||s.name):Math.max(0,+v||0);
+  if(f==="duration"&&val<30)val=30;
+  var patch={};patch[f]=val;s[f]=val;t.value=val;
+  var r=await sb.from("services").update(patch).eq("id",s.id);
+  setMsg(r.error?"השמירה נכשלה":"נשמר ✓",!!r.error);
+});
+
+init();
+</script>
+</body>
+</html>

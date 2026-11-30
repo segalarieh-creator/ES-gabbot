@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>סידור גבות – הזמנת תור</title>
+<meta name="description" content="קבעו תור לסידור גבות בכמה לחיצות. אישור מיידי בוואטסאפ.">
+<style>
+:root{--bg:#faf5f1;--card:#fff;--tx:#2d2420;--mu:#8a7b72;--ac:#b5755a;--ac2:#f3e3da;--bd:#e8dcd4;--er:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#1f1916;--card:#2a221e;--tx:#f3ebe6;--mu:#b3a39a;--ac:#d68f73;--ac2:#3b2c25;--bd:#40342d;--er:#f2b8b5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Assistant","Heebo",system-ui,sans-serif;line-height:1.5;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:26px;margin:8px 0 4px}h2{font-size:17px;margin:24px 0 10px}
+.sub{color:var(--mu);margin:0 0 8px}
+.opt{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:start;background:var(--card);border:1.5px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:8px;color:var(--tx);font:inherit;cursor:pointer}
+.opt small{display:block;color:var(--mu)}
+.opt.on,.day.on{border-color:var(--ac);background:var(--ac2)}
+.row{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.day{flex:0 0 auto;min-width:64px;text-align:center;background:var(--card);border:1.5px solid var(--bd);border-radius:12px;padding:8px;color:var(--tx);font:inherit;cursor:pointer}
+.day b{display:block;font-size:18px}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.slot{background:var(--card);border:1.5px solid var(--bd);border-radius:10px;padding:10px 0;color:var(--tx);font:inherit;cursor:pointer}
+.slot.on{background:var(--ac);border-color:var(--ac);color:#fff}
+input{width:100%;padding:13px;margin-bottom:8px;border:1.5px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);font:inherit}
+.go{width:100%;padding:15px;border:0;border-radius:14px;background:var(--ac);color:#fff;font:inherit;font-weight:700;font-size:17px;cursor:pointer;margin-top:8px}
+.go:disabled{opacity:.4;cursor:default}
+.sum{background:var(--ac2);border-radius:12px;padding:12px;margin:12px 0;display:none}
+.empty{color:var(--mu);padding:8px 0}
+.err{color:var(--er);min-height:22px;margin-top:8px}
+.note{color:var(--mu);font-size:13px;margin-top:10px}
+.ok{text-align:center;display:none;padding:30px 0}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+</style>
+</head>
+<body>
+<main>
+<div id="form">
+<h1>✨ סידור גבות</h1>
+<p class="sub">קבעו תור בכמה לחיצות – אישור מיידי בוואטסאפ</p>
+
+<h2>1. בחרו טיפול</h2>
+<div id="services"><div class="empty">טוען…</div></div>
+
+<h2>2. בחרו יום</h2>
+<div class="row" id="days"></div>
+
+<h2>3. בחרו שעה</h2>
+<div class="slots" id="slots"></div>
+
+<h2>4. הפרטים שלכם</h2>
+<input id="name" placeholder="שם מלא" autocomplete="name" maxlength="60">
+<input id="phone" placeholder="טלפון סלולרי (לאישור בוואטסאפ)" type="tel" inputmode="tel" autocomplete="tel">
+<input id="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+<div class="sum" id="sum"></div>
+<button class="go" id="go" disabled>קביעת תור</button>
+<div class="err" id="err" role="alert"></div>
+<div class="note">בלחיצה על "קביעת תור" אתם מאשרים קבלת הודעת אישור בוואטסאפ.</div>
+</div>
+
+<div class="ok" id="ok">
+<div style="font-size:54px">🎉</div>
+<h1>התור נקבע!</h1>
+<p class="sub" id="okdet"></p>
+<p class="sub" id="okwa"></p>
+<button class="go" onclick="location.reload()">קביעת תור נוסף</button>
+</div>
+</main>
+<script>
+var DN=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+var $=function(i){return document.getElementById(i)};
+var D=null, st={s:null,k:null,t:null};
+function parse(k){var p=k.split("-");return new Date(+p[0],+p[1]-1,+p[2])}
+function fmt(d){return d.getDate()+"/"+(d.getMonth()+1)}
+function pad(n){return ("0"+n).slice(-2)}
+function slotList(start,dur){
+  var n=Math.max(1,Math.ceil((dur||30)/30)),a=start.split(":"),m=+a[0]*60+ +a[1],o=[];
+  for(var i=0;i<n;i++){var t=m+i*30;o.push(pad(Math.floor(t/60))+":"+pad(t%60))}
+  return o;
+}
+// שעות התחלה אפשריות ליום, לפי משך הטיפול שנבחר
+function starts(k){
+  if(!st.s) return [];
+  var open=D.avail[k]||[], tk=D.taken[k]||[];
+  return open.filter(function(t){
+    return slotList(t,st.s.duration).every(function(x){return open.indexOf(x)>-1 && tk.indexOf(x)<0});
+  });
+}
+
+async function load(){
+  try{
+    var r=await fetch("/api/public",{cache:"no-store"});
+    if(!r.ok) throw new Error("bad");
+    D=await r.json();
+  }catch(e){
+    $("services").innerHTML='<div class="empty">לא הצלחנו לטעון את הנתונים. נסו לרענן את הדף.</div>';
+    return;
+  }
+  renderServices(); renderDays(); drawSlots(); upd();
+}
+
+function renderServices(){
+  var box=$("services"); box.innerHTML="";
+  if(st.s && !D.services.some(function(s){return s.id===st.s.id})) st.s=null;
+  if(!D.services.length){box.innerHTML='<div class="empty">אין כרגע טיפולים זמינים.</div>';return}
+  D.services.forEach(function(s){
+    var b=document.createElement("button");
+    b.className="opt"+(st.s&&st.s.id===s.id?" on":"");
+    b.innerHTML="<span></span><b></b>";
+    b.firstChild.textContent=s.name;
+    var sm=document.createElement("small"); sm.textContent=s.duration+" דק׳"; b.firstChild.appendChild(sm);
+    b.lastChild.textContent="₪"+s.price;
+    b.onclick=function(){
+      st.s=s; st.t=null;
+      renderServices(); renderDays(); drawSlots(); upd();
+    };
+    box.appendChild(b);
+  });
+}
+
+function renderDays(){
+  var box=$("days"); box.innerHTML="";
+  if(!st.s){box.innerHTML='<div class="empty">בחרו טיפול כדי לראות ימים פנויים</div>';return}
+  var keys=Object.keys(D.avail).sort().filter(function(k){return starts(k).length});
+  if(st.k && keys.indexOf(st.k)<0){st.k=null; st.t=null}
+  if(!keys.length){box.innerHTML='<div class="empty">אין כרגע תורים פנויים לטיפול הזה – נסו שוב בקרוב.</div>';return}
+  keys.forEach(function(k){
+    var d=parse(k), b=document.createElement("button");
+    b.className="day"+(st.k===k?" on":"");
+    b.innerHTML=DN[d.getDay()]+"<b>"+d.getDate()+"</b>"+fmt(d);
+    b.onclick=function(){st.k=k; st.t=null; renderDays(); drawSlots(); upd()};
+    box.appendChild(b);
+  });
+}
+
+function drawSlots(){
+  var box=$("slots"); box.innerHTML="";
+  if(!st.k) return;
+  var list=starts(st.k);
+  if(st.t && list.indexOf(st.t)<0) st.t=null;
+  list.forEach(function(t){
+    var b=document.createElement("button");
+    b.className="slot"+(st.t===t?" on":""); b.textContent=t;
+    b.onclick=function(){st.t=t; drawSlots(); upd()};
+    box.appendChild(b);
+  });
+}
+
+function upd(){
+  var ready=st.s&&st.k&&st.t;
+  $("sum").style.display=ready?"block":"none";
+  if(ready){var d=parse(st.k);$("sum").textContent=st.s.name+" · יום "+DN[d.getDay()]+" "+fmt(d)+" בשעה "+st.t+" · ₪"+st.s.price}
+  $("go").disabled=!(ready && $("name").value.trim().length>=2 && $("phone").value.replace(/\D/g,"").length>=9);
+}
+$("name").oninput=$("phone").oninput=upd;
+
+$("go").onclick=async function(){
+  $("go").disabled=true; $("err").textContent="";
+  try{
+    var r=await fetch("/api/book",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      service_id:st.s.id, day:st.k, time:st.t,
+      name:$("name").value, phone:$("phone").value, website:$("website").value
+    })});
+    var j=await r.json();
+    if(r.ok && j.ok){
+      $("form").style.display="none"; $("ok").style.display="block";
+      $("okdet").textContent=j.service+" · "+j.when+" · ₪"+j.price;
+      $("okwa").textContent=j.customerNotified?"שלחנו לכם הודעת אישור בוואטסאפ.":"התור נשמר אצלנו. אם לא הגיעה הודעת אישור – אל דאגה, אנחנו נחזור אליכם.";
+      return;
+    }
+    $("err").textContent=j.message||"משהו השתבש, נסו שוב";
+    if(r.status===409){st.t=null; await load()}
+  }catch(e){
+    $("err").textContent="שגיאת רשת, נסו שוב";
+  }
+  upd();
+};
+
+load();
+</script>
+</body>
+</html>
